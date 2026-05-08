@@ -1,0 +1,2117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ProctorED — Smart Exam Portal</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════════════
+   ROOT & RESET
+═══════════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:         #0a0e1a;
+  --bg2:        #111827;
+  --bg3:        #1a2235;
+  --card:       #1e2d45;
+  --border:     #2a3f5f;
+  --accent:     #6c63ff;
+  --accent2:    #22d3ee;
+  --accent3:    #f59e0b;
+  --success:    #10b981;
+  --danger:     #ef4444;
+  --warning:    #f59e0b;
+  --text:       #e2e8f0;
+  --text2:      #94a3b8;
+  --text3:      #64748b;
+  --radius:     14px;
+  --shadow:     0 8px 32px rgba(0,0,0,0.4);
+  --glow:       0 0 20px rgba(108,99,255,0.3);
+  --transition: 0.25s cubic-bezier(.4,0,.2,1);
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ANIMATIONS
+═══════════════════════════════════════════════════════════════ */
+@keyframes fadeInUp   { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }
+@keyframes fadeIn     { from{opacity:0} to{opacity:1} }
+@keyframes slideInRight { from{opacity:0;transform:translateX(32px)} to{opacity:1;transform:translateX(0)} }
+@keyframes slideInLeft  { from{opacity:0;transform:translateX(-32px)} to{opacity:1;transform:translateX(0)} }
+@keyframes pulse      { 0%,100%{opacity:1} 50%{opacity:0.5} }
+@keyframes spin       { to{transform:rotate(360deg)} }
+@keyframes shimmer    { 0%{background-position:-200% 0} 100%{background-position:200% 0} }
+@keyframes glow-pulse { 0%,100%{box-shadow:0 0 20px rgba(108,99,255,0.3)} 50%{box-shadow:0 0 40px rgba(108,99,255,0.6)} }
+@keyframes bounce-in  { 0%{transform:scale(0.5);opacity:0} 70%{transform:scale(1.05)} 100%{transform:scale(1);opacity:1} }
+@keyframes timer-warn { 0%,100%{color:var(--danger)} 50%{color:#ff8080} }
+
+.fade-in-up  { animation: fadeInUp var(--transition) both; }
+.fade-in     { animation: fadeIn .3s both; }
+.slide-right { animation: slideInRight .3s both; }
+.slide-left  { animation: slideInLeft .3s both; }
+
+/* ═══════════════════════════════════════════════════════════════
+   BACKGROUND BLOBS
+═══════════════════════════════════════════════════════════════ */
+.bg-blobs { position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
+.blob {
+  position:absolute; border-radius:50%; filter:blur(80px); opacity:0.06;
+  animation: glow-pulse 6s ease-in-out infinite;
+}
+.blob-1 { width:600px;height:600px;background:var(--accent);top:-200px;left:-200px; }
+.blob-2 { width:500px;height:500px;background:var(--accent2);bottom:-150px;right:-150px;animation-delay:2s; }
+.blob-3 { width:400px;height:400px;background:var(--accent3);top:40%;left:40%;animation-delay:4s; }
+
+/* ═══════════════════════════════════════════════════════════════
+   LAYOUT
+═══════════════════════════════════════════════════════════════ */
+.app-wrapper { position:relative; z-index:1; min-height:100vh; }
+
+/* PAGE SYSTEM */
+.page { display:none; min-height:100vh; }
+.page.active { display:block; animation: fadeIn .35s both; }
+
+/* ═══════════════════════════════════════════════════════════════
+   NAVBAR
+═══════════════════════════════════════════════════════════════ */
+.navbar {
+  position:sticky; top:0; z-index:100;
+  background: rgba(10,14,26,0.85);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+  height: 64px;
+  display: flex; align-items:center; justify-content:space-between;
+}
+.nav-brand {
+  display:flex; align-items:center; gap:10px;
+  font-size:1.2rem; font-weight:700;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.nav-brand .icon { font-size:1.4rem; -webkit-text-fill-color:initial; }
+.nav-actions { display:flex; align-items:center; gap:12px; }
+.nav-user {
+  display:flex; align-items:center; gap:8px;
+  padding: 6px 14px;
+  background: var(--bg3);
+  border-radius: 50px;
+  font-size:.85rem; color:var(--text2);
+}
+.avatar {
+  width:28px;height:28px; border-radius:50%;
+  background: linear-gradient(135deg,var(--accent),var(--accent2));
+  display:flex; align-items:center; justify-content:center;
+  font-size:.8rem; font-weight:700; color:#fff;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LANDING PAGE
+═══════════════════════════════════════════════════════════════ */
+.landing {
+  display:flex; flex-direction:column; align-items:center;
+  justify-content:center; min-height:100vh;
+  padding: 40px 20px; text-align:center;
+}
+.landing-badge {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:6px 16px; border-radius:50px;
+  background: rgba(108,99,255,0.15);
+  border: 1px solid rgba(108,99,255,0.3);
+  font-size:.8rem; color:var(--accent); margin-bottom:24px;
+  animation: fadeInUp .4s .1s both;
+}
+.landing-title {
+  font-size:clamp(2.2rem,6vw,4rem); font-weight:800; line-height:1.15;
+  margin-bottom:20px;
+  animation: fadeInUp .4s .2s both;
+}
+.landing-title .gradient {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.landing-sub {
+  font-size:1.1rem; color:var(--text2); max-width:540px; line-height:1.7;
+  margin-bottom:48px;
+  animation: fadeInUp .4s .3s both;
+}
+.landing-cards {
+  display:grid; grid-template-columns:1fr 1fr; gap:20px;
+  max-width:480px; width:100%;
+  animation: fadeInUp .4s .4s both;
+}
+.role-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 32px 24px;
+  cursor:pointer;
+  transition: all var(--transition);
+  position:relative; overflow:hidden;
+}
+.role-card::before {
+  content:''; position:absolute; inset:0; opacity:0;
+  transition: opacity var(--transition);
+}
+.role-card.teacher::before { background: linear-gradient(135deg,rgba(108,99,255,0.1),rgba(34,211,238,0.05)); }
+.role-card.student::before { background: linear-gradient(135deg,rgba(16,185,129,0.1),rgba(245,158,11,0.05)); }
+.role-card:hover { transform:translateY(-4px); box-shadow: var(--shadow); border-color:var(--accent); }
+.role-card:hover::before { opacity:1; }
+.role-icon { font-size:2.5rem; margin-bottom:12px; }
+.role-title { font-size:1.1rem; font-weight:700; margin-bottom:6px; }
+.role-desc { font-size:.82rem; color:var(--text3); line-height:1.5; }
+
+/* ═══════════════════════════════════════════════════════════════
+   AUTH FORMS
+═══════════════════════════════════════════════════════════════ */
+.auth-container {
+  min-height:100vh; display:flex; align-items:center; justify-content:center;
+  padding: 20px;
+}
+.auth-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 40px 36px;
+  width: 100%; max-width: 460px;
+  box-shadow: var(--shadow);
+  animation: bounce-in .4s both;
+}
+.auth-header { text-align:center; margin-bottom:32px; }
+.auth-icon { font-size:2.5rem; margin-bottom:12px; }
+.auth-title { font-size:1.5rem; font-weight:700; margin-bottom:6px; }
+.auth-sub { font-size:.87rem; color:var(--text2); }
+
+/* TABS */
+.auth-tabs {
+  display:flex; background:var(--bg3); border-radius:10px;
+  padding:4px; margin-bottom:28px;
+}
+.auth-tab {
+  flex:1; padding:9px; border-radius:7px; border:none;
+  background:transparent; color:var(--text2);
+  font-size:.9rem; font-weight:500; cursor:pointer;
+  transition: all var(--transition);
+}
+.auth-tab.active { background:var(--accent); color:#fff; box-shadow:0 2px 8px rgba(108,99,255,0.4); }
+
+/* FORM ELEMENTS */
+.form-group { margin-bottom:18px; }
+.form-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+label { display:block; font-size:.82rem; color:var(--text2); margin-bottom:6px; font-weight:500; }
+input, select, textarea {
+  width:100%; padding:12px 16px;
+  background:var(--bg3); border:1.5px solid var(--border);
+  border-radius:10px; color:var(--text); font-size:.92rem;
+  transition: border-color var(--transition), box-shadow var(--transition);
+  outline:none;
+}
+input:focus, select:focus, textarea:focus {
+  border-color:var(--accent);
+  box-shadow: 0 0 0 3px rgba(108,99,255,0.15);
+}
+select option { background:var(--bg2); }
+textarea { resize:vertical; min-height:90px; }
+
+/* BUTTONS */
+.btn {
+  padding: 12px 24px; border-radius:10px; border:none;
+  font-size:.92rem; font-weight:600; cursor:pointer;
+  transition: all var(--transition); display:inline-flex;
+  align-items:center; gap:8px; text-decoration:none; justify-content:center;
+}
+.btn-primary {
+  background: linear-gradient(135deg,var(--accent),#5855d6);
+  color:#fff; width:100%;
+  box-shadow: 0 4px 15px rgba(108,99,255,0.35);
+}
+.btn-primary:hover { transform:translateY(-2px); box-shadow:0 6px 20px rgba(108,99,255,0.5); }
+.btn-secondary { background:var(--bg3); color:var(--text); border:1px solid var(--border); }
+.btn-secondary:hover { border-color:var(--accent); color:var(--accent); }
+.btn-danger { background:rgba(239,68,68,0.15); color:var(--danger); border:1px solid rgba(239,68,68,0.3); }
+.btn-danger:hover { background:var(--danger); color:#fff; }
+.btn-success { background:rgba(16,185,129,0.15); color:var(--success); border:1px solid rgba(16,185,129,0.3); }
+.btn-success:hover { background:var(--success); color:#fff; }
+.btn-sm { padding:7px 16px; font-size:.82rem; }
+.btn:disabled { opacity:.5; cursor:not-allowed; transform:none !important; }
+
+/* SPINNER */
+.spinner {
+  width:18px;height:18px; border:2.5px solid rgba(255,255,255,0.3);
+  border-top-color:#fff; border-radius:50%;
+  animation:spin .6s linear infinite; flex-shrink:0;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   DASHBOARD LAYOUT
+═══════════════════════════════════════════════════════════════ */
+.dashboard {
+  display:grid; grid-template-columns:260px 1fr; min-height:100vh;
+}
+.sidebar {
+  background: var(--bg2);
+  border-right:1px solid var(--border);
+  padding:24px 16px;
+  position:sticky; top:64px; height:calc(100vh - 64px);
+  overflow-y:auto;
+}
+.sidebar-section { margin-bottom:8px; }
+.sidebar-label {
+  font-size:.72rem; font-weight:600; color:var(--text3);
+  text-transform:uppercase; letter-spacing:.08em;
+  padding: 4px 12px; margin-bottom:4px;
+}
+.sidebar-item {
+  display:flex; align-items:center; gap:10px;
+  padding:10px 12px; border-radius:10px;
+  cursor:pointer; color:var(--text2); font-size:.9rem;
+  transition:all var(--transition); margin-bottom:2px;
+  border:1px solid transparent;
+}
+.sidebar-item:hover { background:var(--bg3); color:var(--text); }
+.sidebar-item.active { background:rgba(108,99,255,0.15); color:var(--accent); border-color:rgba(108,99,255,0.2); }
+.sidebar-item .icon { font-size:1.1rem; }
+.sidebar-item .badge {
+  margin-left:auto; background:var(--accent);
+  color:#fff; font-size:.7rem; padding:2px 7px;
+  border-radius:50px; font-weight:600;
+}
+
+.main-content { padding:28px; overflow-x:hidden; }
+
+/* ═══════════════════════════════════════════════════════════════
+   DASHBOARD PANELS
+═══════════════════════════════════════════════════════════════ */
+.dash-panel { display:none; }
+.dash-panel.active { display:block; animation:fadeInUp .3s both; }
+
+.page-header {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:28px; flex-wrap:wrap; gap:12px;
+}
+.page-title { font-size:1.5rem; font-weight:700; }
+.page-title span { color:var(--text3); font-size:1rem; font-weight:400; }
+
+/* STATS GRID */
+.stats-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:16px; margin-bottom:28px;
+}
+.stat-card {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:var(--radius); padding:20px;
+  transition:all var(--transition); animation:fadeInUp .3s both;
+}
+.stat-card:hover { transform:translateY(-3px); border-color:var(--accent); }
+.stat-icon { font-size:1.6rem; margin-bottom:12px; }
+.stat-value { font-size:1.8rem; font-weight:700; }
+.stat-label { font-size:.8rem; color:var(--text3); margin-top:4px; }
+.stat-change { font-size:.8rem; color:var(--success); margin-top:4px; }
+
+/* CARDS */
+.card {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:var(--radius); padding:24px;
+  margin-bottom:20px;
+}
+.card-header {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:20px;
+}
+.card-title { font-size:1.05rem; font-weight:600; }
+
+/* TABLE */
+.table-wrap { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:.88rem; }
+th {
+  text-align:left; padding:10px 14px;
+  font-size:.78rem; font-weight:600; color:var(--text3);
+  text-transform:uppercase; letter-spacing:.05em;
+  border-bottom:1px solid var(--border);
+}
+td { padding:12px 14px; border-bottom:1px solid rgba(42,63,95,0.4); }
+tr:last-child td { border-bottom:none; }
+tr:hover td { background:rgba(255,255,255,0.02); }
+
+/* BADGE/CHIPS */
+.chip {
+  display:inline-flex; align-items:center; gap:4px;
+  padding:3px 10px; border-radius:50px;
+  font-size:.75rem; font-weight:600;
+}
+.chip-green  { background:rgba(16,185,129,0.15);  color:var(--success); }
+.chip-red    { background:rgba(239,68,68,0.15);   color:var(--danger); }
+.chip-yellow { background:rgba(245,158,11,0.15);  color:var(--warning); }
+.chip-blue   { background:rgba(108,99,255,0.15);  color:var(--accent); }
+.chip-cyan   { background:rgba(34,211,238,0.15);  color:var(--accent2); }
+
+/* ═══════════════════════════════════════════════════════════════
+   EXAM CREATION FORM
+═══════════════════════════════════════════════════════════════ */
+.upload-zone {
+  border:2px dashed var(--border); border-radius:var(--radius);
+  padding:40px 20px; text-align:center;
+  transition:all var(--transition); cursor:pointer; margin-bottom:20px;
+}
+.upload-zone:hover, .upload-zone.dragover {
+  border-color:var(--accent); background:rgba(108,99,255,0.05);
+}
+.upload-icon { font-size:2.5rem; margin-bottom:12px; }
+.upload-text { color:var(--text2); margin-bottom:8px; }
+.upload-hint { font-size:.8rem; color:var(--text3); }
+.upload-file-name {
+  margin-top:12px; padding:8px 16px;
+  background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.2);
+  border-radius:8px; font-size:.85rem; color:var(--success);
+  display:none;
+}
+
+.config-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  gap:16px; margin-bottom:20px;
+}
+
+/* PROGRESS BAR */
+.progress-bar-wrap {
+  background:var(--bg3); border-radius:50px; height:8px;
+  overflow:hidden; margin:8px 0;
+}
+.progress-bar {
+  height:100%; border-radius:50px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  transition:width .4s ease;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   EXAM CARDS (STUDENT VIEW)
+═══════════════════════════════════════════════════════════════ */
+.exams-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:20px;
+}
+.exam-card {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:var(--radius); padding:24px;
+  transition:all var(--transition);
+  animation:fadeInUp .3s both;
+}
+.exam-card:hover { transform:translateY(-3px); border-color:var(--accent); box-shadow:var(--shadow); }
+.exam-card-header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:16px; }
+.exam-card-icon {
+  width:48px;height:48px; border-radius:12px;
+  background:linear-gradient(135deg,rgba(108,99,255,0.2),rgba(34,211,238,0.1));
+  display:flex; align-items:center; justify-content:center; font-size:1.4rem;
+}
+.exam-card-title { font-size:1.05rem; font-weight:600; margin-bottom:4px; }
+.exam-card-sub { font-size:.82rem; color:var(--text3); }
+.exam-meta { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+.exam-meta-item { display:flex; align-items:center; gap:4px; font-size:.8rem; color:var(--text2); }
+
+/* ═══════════════════════════════════════════════════════════════
+   EXAM TAKING UI
+═══════════════════════════════════════════════════════════════ */
+.exam-take-wrap { max-width:800px; margin:0 auto; padding:20px; }
+.exam-header {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:var(--radius); padding:20px;
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:24px; flex-wrap:wrap; gap:12px; position:sticky;
+  top:64px; z-index:50; backdrop-filter:blur(10px);
+}
+.exam-timer {
+  font-size:1.3rem; font-weight:700;
+  background:rgba(108,99,255,0.15); padding:8px 18px;
+  border-radius:8px; color:var(--accent);
+  transition: color .3s;
+}
+.exam-timer.warning { color:var(--warning); animation:timer-warn 1s infinite; }
+.exam-timer.danger  { color:var(--danger);  animation:timer-warn .5s infinite; }
+
+.question-progress {
+  display:flex; gap:6px; flex-wrap:wrap; margin-bottom:24px;
+}
+.q-dot {
+  width:32px;height:32px; border-radius:8px;
+  border:2px solid var(--border); background:var(--bg3);
+  display:flex; align-items:center; justify-content:center;
+  font-size:.78rem; font-weight:600; cursor:pointer;
+  transition:all var(--transition); color:var(--text2);
+}
+.q-dot.answered { background:rgba(108,99,255,0.15); border-color:var(--accent); color:var(--accent); }
+.q-dot.current  { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+.question-card {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:var(--radius); padding:28px;
+  margin-bottom:20px; animation:fadeInUp .25s both;
+}
+.q-number { font-size:.8rem; color:var(--accent); font-weight:600; margin-bottom:10px; text-transform:uppercase; }
+.q-text { font-size:1.05rem; line-height:1.7; margin-bottom:24px; font-weight:500; }
+.options-list { display:flex; flex-direction:column; gap:10px; }
+.option-item {
+  display:flex; align-items:center; gap:14px;
+  padding:14px 18px; border-radius:10px;
+  border:2px solid var(--border); background:var(--bg3);
+  cursor:pointer; transition:all var(--transition);
+}
+.option-item:hover { border-color:var(--accent); background:rgba(108,99,255,0.05); }
+.option-item.selected { border-color:var(--accent); background:rgba(108,99,255,0.1); }
+.option-item.correct  { border-color:var(--success); background:rgba(16,185,129,0.1); }
+.option-item.wrong    { border-color:var(--danger);  background:rgba(239,68,68,0.1); }
+.option-key {
+  width:32px;height:32px; border-radius:8px; flex-shrink:0;
+  background:var(--bg2); border:1.5px solid var(--border);
+  display:flex; align-items:center; justify-content:center;
+  font-weight:700; font-size:.85rem; transition:all var(--transition);
+}
+.option-item.selected .option-key { background:var(--accent); border-color:var(--accent); color:#fff; }
+.option-item.correct  .option-key { background:var(--success); border-color:var(--success); color:#fff; }
+.option-item.wrong    .option-key { background:var(--danger);  border-color:var(--danger);  color:#fff; }
+.option-text { font-size:.93rem; line-height:1.5; }
+
+.exam-nav { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+
+/* PROCTORING WARNING */
+.proctor-banner {
+  background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.3);
+  border-radius:10px; padding:12px 18px;
+  display:flex; align-items:center; gap:10px;
+  font-size:.87rem; color:var(--warning); margin-bottom:20px;
+  animation:fadeInUp .3s both;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RESULTS
+═══════════════════════════════════════════════════════════════ */
+.result-hero {
+  text-align:center; padding:40px 20px;
+  background:var(--card); border-radius:var(--radius);
+  border:1px solid var(--border); margin-bottom:24px;
+  animation:bounce-in .4s both;
+}
+.result-grade {
+  font-size:5rem; font-weight:800; line-height:1;
+  margin-bottom:8px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.result-score { font-size:1.5rem; font-weight:700; margin-bottom:4px; }
+.result-sub { color:var(--text2); font-size:.92rem; }
+.result-stats {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:16px;
+  margin-top:24px;
+}
+.result-stat { background:var(--bg3); border-radius:10px; padding:16px; }
+.result-stat-val { font-size:1.4rem; font-weight:700; }
+.result-stat-lbl { font-size:.78rem; color:var(--text3); margin-top:2px; }
+
+.review-item {
+  background:var(--card); border-radius:var(--radius);
+  border:1px solid var(--border); padding:20px; margin-bottom:14px;
+  animation:fadeInUp .25s both;
+}
+.review-item.correct-ans { border-left:3px solid var(--success); }
+.review-item.wrong-ans   { border-left:3px solid var(--danger); }
+.review-q { font-size:.95rem; font-weight:500; margin-bottom:12px; }
+.review-options { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.review-opt {
+  padding:5px 14px; border-radius:7px; font-size:.82rem;
+  background:var(--bg3); border:1px solid var(--border);
+}
+.review-opt.correct { background:rgba(16,185,129,0.15); border-color:var(--success); color:var(--success); }
+.review-opt.student-wrong { background:rgba(239,68,68,0.15); border-color:var(--danger); color:var(--danger); }
+.review-explanation {
+  font-size:.82rem; color:var(--text2); padding:10px 14px;
+  background:rgba(108,99,255,0.05); border-radius:8px;
+  border-left:2px solid var(--accent);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MODAL
+═══════════════════════════════════════════════════════════════ */
+.modal-overlay {
+  position:fixed; inset:0; z-index:200;
+  background:rgba(0,0,0,0.7); backdrop-filter:blur(4px);
+  display:flex; align-items:center; justify-content:center; padding:20px;
+  animation:fadeIn .2s both;
+}
+.modal-overlay.hidden { display:none; }
+.modal {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:20px; padding:32px; width:100%; max-width:480px;
+  box-shadow:0 20px 60px rgba(0,0,0,0.5);
+  animation:bounce-in .3s both;
+}
+.modal-title { font-size:1.2rem; font-weight:700; margin-bottom:20px; }
+.modal-actions { display:flex; gap:12px; margin-top:24px; justify-content:flex-end; }
+
+/* ═══════════════════════════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════════════════════════ */
+.toast-container {
+  position:fixed; bottom:24px; right:24px; z-index:999;
+  display:flex; flex-direction:column; gap:10px;
+}
+.toast {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:12px; padding:14px 18px;
+  display:flex; align-items:center; gap:10px;
+  font-size:.88rem; min-width:280px; max-width:380px;
+  box-shadow:var(--shadow); animation:slideInRight .3s both;
+  transition: all .3s;
+}
+.toast.success { border-left:3px solid var(--success); }
+.toast.error   { border-left:3px solid var(--danger); }
+.toast.info    { border-left:3px solid var(--accent); }
+
+/* EMPTY STATE */
+.empty-state {
+  text-align:center; padding:60px 20px; color:var(--text3);
+}
+.empty-icon { font-size:3rem; margin-bottom:16px; }
+.empty-text { font-size:1rem; color:var(--text2); margin-bottom:6px; }
+.empty-sub  { font-size:.85rem; }
+
+/* LOADING SKELETON */
+.skeleton {
+  background:linear-gradient(90deg,var(--bg3) 25%,var(--border) 50%,var(--bg3) 75%);
+  background-size:200% 100%; animation:shimmer 1.5s infinite;
+  border-radius:8px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════════════════════ */
+@media (max-width:768px) {
+  .dashboard { grid-template-columns:1fr; }
+  .sidebar {
+    display:none; position:fixed; inset:0; z-index:150;
+    height:100vh; top:0; border-radius:0;
+  }
+  .sidebar.open { display:block; animation:slideInLeft .25s both; }
+  .main-content { padding:16px; }
+  .form-row { grid-template-columns:1fr; }
+  .result-stats { grid-template-columns:1fr 1fr; }
+  .landing-cards { grid-template-columns:1fr; }
+  .auth-card { padding:28px 20px; }
+  .stats-grid { grid-template-columns:1fr 1fr; }
+  .exams-grid { grid-template-columns:1fr; }
+  .exam-header { position:relative; top:0; }
+}
+
+@media (max-width:480px) {
+  .stats-grid { grid-template-columns:1fr; }
+  .result-stats { grid-template-columns:1fr; }
+  .navbar { padding:0 16px; }
+}
+
+/* SCROLLBAR */
+::-webkit-scrollbar { width:6px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+::-webkit-scrollbar-thumb:hover { background:var(--text3); }
+</style>
+</head>
+<body>
+
+<div class="bg-blobs">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+</div>
+
+<div class="app-wrapper">
+
+<!-- ═══ NAVBAR ════════════════════════════════════════════════════════════ -->
+<nav class="navbar" id="navbar" style="display:none">
+  <div class="nav-brand">
+    <i class="fas fa-book-reader"></i> ProctorED
+  </div>
+  <div class="nav-actions">
+    <div class="nav-user" id="nav-user-info">
+      <div class="avatar" id="nav-avatar">U</div>
+      <span id="nav-username">User</span>
+      <span class="chip chip-blue" id="nav-role-chip">-</span>
+    </div>
+    <button class="btn btn-secondary btn-sm" id="mobile-menu-btn" style="display:none" onclick="toggleSidebar()">☰</button>
+    <button class="btn btn-secondary btn-sm" onclick="logout()">Sign out</button>
+  </div>
+</nav>
+
+<!-- ═══ LANDING ═══════════════════════════════════════════════════════════ -->
+<div class="page active" id="page-landing">
+  <div class="landing">
+    <div class="landing-badge"><i class="fas fa-sparkles"></i> AI-Powered Examination Platform</div>
+    <h1 class="landing-title">
+      Smart Exams with<br>
+      <span class="gradient">ProctorED</span>
+    </h1>
+    <p class="landing-sub">
+      Teachers upload study material — AI generates MCQ papers instantly.
+      Students take proctored exams and get instant results with detailed analysis.
+    </p>
+    <div class="landing-cards">
+      <div class="role-card teacher" onclick="showAuth('teacher')">
+        <div class="role-icon"><i class="fas fa-chalkboard-user"></i></div>
+        <div class="role-title">I'm a Teacher</div>
+        <div class="role-desc">Upload chapters, generate AI exams, track student performance</div>
+      </div>
+      <div class="role-card student" onclick="showAuth('student')">
+        <div class="role-icon"><i class="fas fa-graduation-cap"></i></div>
+        <div class="role-title">I'm a Student</div>
+        <div class="role-desc">Login with roll number, attend exams, view instant results</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ AUTH ═══════════════════════════════════════════════════════════════ -->
+<div class="page" id="page-auth">
+  <div class="auth-container">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-icon" id="auth-role-icon"><i class="fas fa-chalkboard-user"></i></div>
+        <div class="auth-title" id="auth-role-title">Teacher Portal</div>
+        <div class="auth-sub" id="auth-role-sub">Sign in to your account or create a new one</div>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tab-login" onclick="switchTab('login')">Sign In</button>
+        <button class="auth-tab" id="tab-register" onclick="switchTab('register')">Register</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <div id="login-form">
+        <div class="form-group">
+          <label>Email Address</label>
+          <input type="email" id="login-email" placeholder="you@example.com">
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="login-password" placeholder="Enter your password">
+        </div>
+        <button class="btn btn-primary" id="login-btn" onclick="doLogin()">
+          Sign In
+        </button>
+      </div>
+
+      <!-- REGISTER FORM -->
+      <div id="register-form" style="display:none">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="reg-name" placeholder="Your full name">
+          </div>
+          <div class="form-group" id="roll-group" style="display:none">
+            <label>Roll Number</label>
+            <input type="text" id="reg-roll" placeholder="e.g. CS2024001">
+          </div>
+          <div class="form-group" id="dept-group" style="display:none">
+            <label>Department</label>
+            <input type="text" id="reg-dept" placeholder="e.g. Computer Science">
+          </div>
+        </div>
+        <div class="form-row" id="student-extra" style="display:none">
+          <div class="form-group">
+            <label>Semester</label>
+            <select id="reg-semester">
+              <option value="">Select Semester</option>
+              <option>1st</option><option>2nd</option><option>3rd</option>
+              <option>4th</option><option>5th</option><option>6th</option>
+              <option>7th</option><option>8th</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Branch</label>
+            <select id="reg-branch">
+              <option value="">Select Branch</option>
+              <option>CSE</option><option>ECE</option><option>ME</option>
+              <option>CE</option><option>EE</option><option>IT</option>
+              <option>BCA</option><option>MCA</option><option>Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row" id="student-year" style="display:none">
+          <div class="form-group">
+            <label>Academic Year</label>
+            <select id="reg-year">
+              <option value="">Select Year</option>
+              <option>2024-25</option><option>2025-26</option><option>2026-27</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Email Address</label>
+          <input type="email" id="reg-email" placeholder="you@example.com">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="reg-password" placeholder="Min 6 characters">
+          </div>
+          <div class="form-group">
+            <label>Confirm Password</label>
+            <input type="password" id="reg-confirm" placeholder="Repeat password">
+          </div>
+        </div>
+        <button class="btn btn-primary" id="register-btn" onclick="doRegister()">
+          Create Account
+        </button>
+      </div>
+
+      <div style="text-align:center;margin-top:20px">
+        <button class="btn btn-secondary btn-sm" onclick="showPage('page-landing')" style="width:auto">
+          ← Back to Home
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ TEACHER DASHBOARD ════════════════════════════════════════════════ -->
+<div class="page" id="page-teacher">
+  <div class="dashboard">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="teacher-sidebar">
+      <div style="margin-bottom:24px">
+        <div style="font-size:.9rem;color:var(--text3);margin-bottom:4px">Welcome back,</div>
+        <div style="font-weight:600" id="teacher-name-sidebar">Teacher</div>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Navigation</div>
+        <div class="sidebar-item active" onclick="showTeacherPanel('overview')">
+          <i class="fas fa-chart-bar"></i> Overview
+        </div>
+        <div class="sidebar-item" onclick="showTeacherPanel('create')">
+          <i class="fas fa-plus-circle"></i> Create Exam
+        </div>
+        <div class="sidebar-item" onclick="showTeacherPanel('exams')">
+          <i class="fas fa-file-alt"></i> My Exams
+        </div>
+        <div class="sidebar-item" onclick="showTeacherPanel('results')">
+          <i class="fas fa-chart-line"></i> Results
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main-content">
+
+      <!-- Overview -->
+      <div class="dash-panel active" id="panel-overview">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Dashboard <span>Overview</span></div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="showTeacherPanel('create')">
+            <i class="fas fa-plus"></i> New Exam
+          </button>
+        </div>
+        <div class="stats-grid" id="teacher-stats"></div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Recent Exams</div>
+            <button class="btn btn-secondary btn-sm" onclick="showTeacherPanel('exams')">View All</button>
+          </div>
+          <div id="recent-exams-table"></div>
+        </div>
+      </div>
+
+      <!-- Create Exam -->
+      <div class="dash-panel" id="panel-create">
+        <div class="page-header">
+          <div class="page-title">Create Exam <span>AI-Powered</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom:20px"><i class="fas fa-file-upload"></i> Upload Study Material</div>
+
+          <div class="upload-zone" id="upload-zone"
+               onclick="document.getElementById('file-input').click()"
+               ondragover="handleDragOver(event)" ondrop="handleDrop(event)">
+            <div class="upload-icon"><i class="fas fa-folder-open"></i></div>
+            <div class="upload-text">Click or drag & drop your file here</div>
+            <div class="upload-hint">Supports PDF, DOCX, TXT (max 50MB)</div>
+            <div class="upload-file-name" id="file-name-display"></div>
+          </div>
+          <input type="file" id="file-input" accept=".pdf,.docx,.txt" style="display:none" onchange="handleFileSelect(this)">
+
+          <div class="config-grid">
+            <div class="form-group">
+              <label><i class="fas fa-book"></i> Subject Name</label>
+              <input type="text" id="exam-subject" placeholder="e.g. Data Structures">
+            </div>
+            <div class="form-group">
+              <label><i class="fas fa-pen-fancy"></i> Exam Title</label>
+              <input type="text" id="exam-title" placeholder="e.g. Unit 2 Quiz">
+            </div>
+            <div class="form-group">
+              <label><i class="fas fa-hashtag"></i> Number of Questions</label>
+              <select id="exam-numq">
+                <option>5</option><option>10</option><option selected>15</option>
+                <option>20</option><option>25</option><option>30</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label><i class="fas fa-clock"></i> Time Limit (minutes)</label>
+              <select id="exam-time">
+                <option>10</option><option>15</option><option>20</option>
+                <option selected>30</option><option>45</option><option>60</option>
+                <option>90</option><option>120</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label><i class="fas fa-target"></i> Difficulty Level</label>
+              <select id="exam-diff">
+                <option value="easy">Easy</option>
+                <option value="medium" selected>Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="background:var(--bg3);border-radius:10px;padding:16px;margin-bottom:20px">
+            <div style="font-size:.85rem;color:var(--text2);font-weight:600;margin-bottom:12px">
+              <i class="fas fa-bullseye"></i> Target Audience (optional — leave blank for all)
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Semester</label>
+                <select id="exam-semester">
+                  <option value="">All Semesters</option>
+                  <option>1st</option><option>2nd</option><option>3rd</option>
+                  <option>4th</option><option>5th</option><option>6th</option>
+                  <option>7th</option><option>8th</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Branch</label>
+                <select id="exam-branch">
+                  <option value="">All Branches</option>
+                  <option>CSE</option><option>ECE</option><option>ME</option>
+                  <option>CE</option><option>EE</option><option>IT</option>
+                  <option>BCA</option><option>MCA</option><option>Other</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Year</label>
+                <select id="exam-year">
+                  <option value="">All Years</option>
+                  <option>2024-25</option><option>2025-26</option><option>2026-27</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary" id="create-exam-btn" onclick="createExam()">
+            🤖 Generate AI Exam Paper
+          </button>
+
+          <!-- GENERATION PROGRESS -->
+          <div id="gen-progress" style="display:none;margin-top:20px">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+              <div class="spinner"></div>
+              <span id="gen-status-text">Reading your document...</span>
+            </div>
+            <div class="progress-bar-wrap">
+              <div class="progress-bar" id="gen-progress-bar" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- My Exams -->
+      <div class="dash-panel" id="panel-exams">
+        <div class="page-header">
+          <div class="page-title">My Exams</div>
+          <button class="btn btn-primary btn-sm" onclick="loadTeacherExams()">🔄 Refresh</button>
+        </div>
+        <div id="my-exams-list"></div>
+      </div>
+
+      <!-- Results -->
+      <div class="dash-panel" id="panel-results">
+        <div class="page-header">
+          <div class="page-title">Student Results</div>
+        </div>
+        <div id="teacher-results-content">
+          <div class="empty-state">
+            <div class="empty-icon"><i class="fas fa-chart-bar"></i></div>
+            <div class="empty-text">Select an exam from My Exams to view results</div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- ═══ STUDENT DASHBOARD ════════════════════════════════════════════════ -->
+<div class="page" id="page-student">
+  <div class="dashboard">
+    <aside class="sidebar" id="student-sidebar">
+      <div style="margin-bottom:24px">
+        <div style="font-size:.9rem;color:var(--text3);margin-bottom:4px">Hello,</div>
+        <div style="font-weight:600" id="student-name-sidebar">Student</div>
+        <div style="font-size:.8rem;color:var(--text3);margin-top:4px" id="student-meta-sidebar"></div>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Navigation</div>
+        <div class="sidebar-item active" onclick="showStudentPanel('available')">
+          <i class="fas fa-file-invoice"></i> Available Exams
+        </div>
+        <div class="sidebar-item" onclick="showStudentPanel('my-results')">
+          <i class="fas fa-trophy"></i> My Results
+        </div>
+        <div class="sidebar-item" onclick="showStudentPanel('profile')">
+          <i class="fas fa-user"></i> My Profile
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+
+      <!-- Available Exams -->
+      <div class="dash-panel active" id="panel-available">
+        <div class="page-header">
+          <div class="page-title">Available Exams</div>
+          <button class="btn btn-secondary btn-sm" onclick="loadStudentExams()">🔄 Refresh</button>
+        </div>
+        <div id="available-exams-grid" class="exams-grid"></div>
+      </div>
+
+      <!-- My Results -->
+      <div class="dash-panel" id="panel-my-results">
+        <div class="page-header">
+          <div class="page-title">My Results</div>
+        </div>
+        <div id="student-results-list"></div>
+      </div>
+
+      <!-- Profile -->
+      <div class="dash-panel" id="panel-profile">
+        <div class="page-header">
+          <div class="page-title">My Profile</div>
+        </div>
+        <div class="card" style="max-width:500px">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="profile-name" placeholder="Your full name">
+          </div>
+          <div class="form-group">
+            <label>Roll Number</label>
+            <input type="text" id="profile-roll" placeholder="Roll Number">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Semester</label>
+              <select id="profile-semester">
+                <option value="">Select Semester</option>
+                <option>1st</option><option>2nd</option><option>3rd</option>
+                <option>4th</option><option>5th</option><option>6th</option>
+                <option>7th</option><option>8th</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Branch</label>
+              <select id="profile-branch">
+                <option value="">Select Branch</option>
+                <option>CSE</option><option>ECE</option><option>ME</option>
+                <option>CE</option><option>EE</option><option>IT</option>
+                <option>BCA</option><option>MCA</option><option>Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Academic Year</label>
+            <select id="profile-year">
+              <option value="">Select Year</option>
+              <option>2024-25</option><option>2025-26</option><option>2026-27</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="saveStudentProfile()">💾 Save Profile</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- ═══ EXAM TAKING PAGE ═════════════════════════════════════════════════ -->
+<div class="page" id="page-exam">
+  <div class="exam-take-wrap">
+    <div id="proctor-warning" style="display:none"></div>
+
+    <div class="exam-header">
+      <div>
+        <div style="font-weight:700;font-size:1.05rem" id="take-exam-title">Exam</div>
+        <div style="font-size:.82rem;color:var(--text3)" id="take-exam-meta"></div>
+      </div>
+      <div class="exam-timer" id="exam-timer">00:00</div>
+    </div>
+
+    <div class="question-progress" id="q-progress-dots"></div>
+
+    <div id="exam-questions-container"></div>
+
+    <div class="exam-nav">
+      <button class="btn btn-secondary" id="btn-prev" onclick="navQuestion(-1)">← Previous</button>
+      <span id="q-counter" style="color:var(--text2);font-size:.9rem"></span>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-secondary" id="btn-next" onclick="navQuestion(1)">Next →</button>
+        <button class="btn btn-primary" id="btn-submit-exam" style="display:none" onclick="confirmSubmit()">
+          <i class="fas fa-check"></i> Submit Exam
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ RESULTS PAGE ═════════════════════════════════════════════════════ -->
+<div class="page" id="page-results">
+  <div class="exam-take-wrap">
+    <div id="result-content"></div>
+    <div style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="showStudentPanel('my-results');showPage('page-student')">
+        <i class="fas fa-chart-bar"></i> View All Results
+      </button>
+      <button class="btn btn-secondary" onclick="showStudentPanel('available');showPage('page-student')">
+        ← Back to Exams
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MODAL ════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay hidden" id="modal-overlay">
+  <div class="modal" id="modal-box">
+    <div class="modal-title" id="modal-title">Confirm</div>
+    <div id="modal-body"></div>
+    <div class="modal-actions" id="modal-actions"></div>
+  </div>
+</div>
+
+<!-- ═══ TOAST CONTAINER ══════════════════════════════════════════════════ -->
+<div class="toast-container" id="toasts"></div>
+
+</div><!-- /app-wrapper -->
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════════
+   FIREBASE CONFIG — replace with your project config
+═══════════════════════════════════════════════════════════════════════════ */
+const firebaseConfig = {
+  apiKey: "AIzaSyDif7V8askKIKMT_IQYFalXyuTo43-4p30",
+  authDomain: "proctored-47328.firebaseapp.com",
+  projectId: "proctored-47328",
+  storageBucket: "proctored-47328.firebasestorage.app",
+  messagingSenderId: "633271258015",
+  appId: "1:633271258015:web:0baa25cae7df668fe2cbaa",
+  measurementId: "G-YKPGPLMKEM"
+};
+
+firebase.initializeApp(firebaseConfig);
+const fbAuth = firebase.auth();
+
+const API = '';  // Flask is served from same origin
+
+/* ═══════════════════════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════════════════════ */
+var state = {
+  role: null,          // 'teacher' | 'student'
+  user: null,          // Firebase user
+  token: null,         // Firebase ID token
+  profile: null,
+  selectedFile: null,
+  currentExam: null,   // exam being taken
+  currentQ: 0,
+  answers: {},
+  timerInterval: null,
+  timeLeft: 0,
+  proctorFlags: { tabSwitches: 0, fullscreenExits: 0 },
+  generatedExam: null,
+};
+
+/* ═══════════════════════════════════════════════════════════════════════
+   FIREBASE AUTH
+═══════════════════════════════════════════════════════════════════════ */
+fbAuth.onAuthStateChanged(async user => {
+  if (user) {
+    state.user = user;
+    state.token = await user.getIdToken();
+    // Refresh token every 50 min
+    setInterval(async () => { state.token = await user.getIdToken(true); }, 50*60*1000);
+
+    const profile = await apiGet('/api/user/profile');
+    if (profile.error) {
+      toast('Could not load profile: ' + profile.error, 'error');
+      setBtnLoading('login-btn', false);
+      setBtnLoading('register-btn', false);
+      return;
+    }
+    if (profile.profile) {
+      state.profile = profile.profile;
+      state.role = profile.profile.role;
+      if (state.role === 'teacher') enterTeacher();
+      else enterStudent();
+    }
+    // If no profile yet, role was set during registration flow
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
+   API HELPERS
+═══════════════════════════════════════════════════════════════════════ */
+async function apiGet(url) {
+  try {
+    const r = await fetch(API + url, {
+      headers: { 'Authorization': 'Bearer ' + state.token }
+    });
+    const text = await r.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      console.error('Server error response:', text);
+      return { error: `Server error (${r.status}): ${text.substring(0, 100)}` };
+    }
+  } catch (e) {
+    console.error('Network error:', e);
+    return { error: 'Network error: ' + e.message };
+  }
+}
+
+async function apiPost(url, body) {
+  try {
+    const r = await fetch(API + url, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + state.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const text = await r.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      console.error('Server error response:', text);
+      return { error: `Server error (${r.status}): ${text.substring(0, 100)}` };
+    }
+  } catch (e) {
+    console.error('Network error:', e);
+    return { error: 'Network error: ' + e.message };
+  }
+}
+
+async function apiDelete(url) {
+  try {
+    const r = await fetch(API + url, {
+      method: 'DELETE',
+      headers: { 'Authorization': 'Bearer ' + state.token }
+    });
+    const text = await r.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      console.error('Server error response:', text);
+      return { error: `Server error (${r.status}): ${text.substring(0, 100)}` };
+    }
+  } catch (e) {
+    console.error('Network error:', e);
+    return { error: 'Network error: ' + e.message };
+  }
+}
+
+async function apiFormPost(url, formData) {
+  try {
+    const r = await fetch(API + url, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + state.token },
+      body: formData
+    });
+    const text = await r.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      console.error('Server error response:', text);
+      return { error: `Server error (${r.status}): ${text.substring(0, 100)}` };
+    }
+  } catch (e) {
+    console.error('Network error:', e);
+    return { error: 'Network error: ' + e.message };
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   PAGE & PANEL SYSTEM
+═══════════════════════════════════════════════════════════════════════ */
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function showTeacherPanel(name) {
+  document.querySelectorAll('#page-teacher .dash-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.querySelectorAll('#teacher-sidebar .sidebar-item').forEach(i => i.classList.remove('active'));
+  event && event.target && event.target.closest('.sidebar-item') &&
+    event.target.closest('.sidebar-item').classList.add('active');
+  if (name === 'exams') loadTeacherExams();
+  if (name === 'overview') loadTeacherOverview();
+  closeSidebar();
+}
+
+function showStudentPanel(name) {
+  document.querySelectorAll('#page-student .dash-panel').forEach(p => p.classList.remove('active'));
+  const pid = name === 'available' ? 'panel-available' :
+              name === 'my-results' ? 'panel-my-results' : 'panel-profile';
+  document.getElementById(pid).classList.add('active');
+  document.querySelectorAll('#student-sidebar .sidebar-item').forEach(i => i.classList.remove('active'));
+  event && event.target && event.target.closest('.sidebar-item') &&
+    event.target.closest('.sidebar-item').classList.add('active');
+  if (name === 'available') loadStudentExams();
+  if (name === 'my-results') loadStudentResults();
+  if (name === 'profile') loadStudentProfile();
+  closeSidebar();
+}
+
+function toggleSidebar() {
+  const s = document.querySelectorAll('.sidebar');
+  s.forEach(el => el.classList.toggle('open'));
+}
+function closeSidebar() {
+  document.querySelectorAll('.sidebar').forEach(el => el.classList.remove('open'));
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   AUTH PAGE
+═══════════════════════════════════════════════════════════════════════ */
+function showAuth(role) {
+  state.role = role;
+  document.getElementById('auth-role-icon').innerHTML = role === 'teacher' ? '<i class="fas fa-chalkboard-user"></i>' : '<i class="fas fa-graduation-cap"></i>';
+  document.getElementById('auth-role-title').textContent = role === 'teacher' ? 'Teacher Portal' : 'Student Portal';
+  document.getElementById('auth-role-sub').textContent   = role === 'teacher' ?
+    'Manage exams & track student performance' : 'Login with your institutional email';
+
+  // Show/hide student-specific fields
+  document.getElementById('roll-group').style.display    = role === 'student' ? '' : 'none';
+  document.getElementById('dept-group').style.display    = role === 'teacher' ? '' : 'none';
+  document.getElementById('student-extra').style.display = role === 'student' ? '' : 'none';
+  document.getElementById('student-year').style.display  = role === 'student' ? '' : 'none';
+
+  showPage('page-auth');
+  switchTab('login');
+}
+
+function switchTab(tab) {
+  document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+  document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+  document.getElementById('login-form').style.display    = tab === 'login' ? '' : 'none';
+  document.getElementById('register-form').style.display = tab === 'register' ? '' : 'none';
+}
+
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-password').value;
+  if (!email || !pass) return toast('Please fill in all fields', 'error');
+
+  setBtnLoading('login-btn', true);
+  try {
+    await fbAuth.signInWithEmailAndPassword(email, pass);
+    // onAuthStateChanged handles the rest
+  } catch (e) {
+    toast('Login failed: ' + friendlyError(e), 'error');
+    setBtnLoading('login-btn', false);
+  }
+}
+
+async function doRegister() {
+  const name   = document.getElementById('reg-name').value.trim();
+  const email  = document.getElementById('reg-email').value.trim();
+  const pass   = document.getElementById('reg-password').value;
+  const conf   = document.getElementById('reg-confirm').value;
+
+  if (!name || !email || !pass) return toast('Please fill in all fields', 'error');
+  if (pass !== conf) return toast('Passwords do not match', 'error');
+  if (pass.length < 6) return toast('Password must be at least 6 characters', 'error');
+
+  if (state.role === 'student') {
+    const sem  = document.getElementById('reg-semester').value;
+    const bra  = document.getElementById('reg-branch').value;
+    const yr   = document.getElementById('reg-year').value;
+    const roll = document.getElementById('reg-roll').value.trim();
+    if (!sem || !bra || !yr || !roll) return toast('Please fill in all student details', 'error');
+  }
+
+  setBtnLoading('register-btn', true);
+  try {
+    const cred = await fbAuth.createUserWithEmailAndPassword(email, pass);
+    state.user  = cred.user;
+    state.token = await cred.user.getIdToken();
+
+    // Save profile
+    const profileData = {
+      name, role: state.role,
+      ...(state.role === 'teacher' ? {
+        department: document.getElementById('reg-dept').value.trim()
+      } : {
+        roll_number: document.getElementById('reg-roll').value.trim(),
+        semester:    document.getElementById('reg-semester').value,
+        branch:      document.getElementById('reg-branch').value,
+        year:        document.getElementById('reg-year').value,
+      })
+    };
+
+    const profileRes = await apiPost('/api/user/profile', profileData);
+    if (profileRes.error) {
+      toast('Registration failed: ' + profileRes.error, 'error');
+      setBtnLoading('register-btn', false);
+      return;
+    }
+
+    state.profile = profileData;
+    if (state.role === 'teacher') enterTeacher();
+    else enterStudent();
+  } catch (e) {
+    toast('Registration failed: ' + friendlyError(e), 'error');
+    setBtnLoading('register-btn', false);
+  }
+}
+
+function friendlyError(e) {
+  const m = e.message || '';
+  if (m.includes('email-already')) return 'Email already registered';
+  if (m.includes('wrong-password') || m.includes('invalid-credential')) return 'Wrong email or password';
+  if (m.includes('user-not-found')) return 'No account with this email';
+  if (m.includes('weak-password')) return 'Password too weak';
+  return m;
+}
+
+async function logout() {
+  clearInterval(state.timerInterval);
+  await fbAuth.signOut();
+  state = { role:null,user:null,token:null,profile:null,
+            selectedFile:null,currentExam:null,currentQ:0,
+            answers:{},timerInterval:null,timeLeft:0,
+            proctorFlags:{tabSwitches:0,fullscreenExits:0},generatedExam:null };
+  document.getElementById('navbar').style.display = 'none';
+  showPage('page-landing');
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ENTER DASHBOARDS
+═══════════════════════════════════════════════════════════════════════ */
+function enterTeacher() {
+  const name = state.profile?.name || state.user?.email?.split('@')[0] || 'Teacher';
+  document.getElementById('nav-avatar').textContent    = name[0].toUpperCase();
+  document.getElementById('nav-username').textContent  = name;
+  document.getElementById('nav-role-chip').textContent = 'Teacher';
+  document.getElementById('teacher-name-sidebar').textContent = name;
+  document.getElementById('navbar').style.display = 'flex';
+  document.getElementById('mobile-menu-btn').style.display = '';
+  showPage('page-teacher');
+  loadTeacherOverview();
+}
+
+function enterStudent() {
+  const name = state.profile?.name || state.user?.email?.split('@')[0] || 'Student';
+  const p = state.profile || {};
+  document.getElementById('nav-avatar').textContent    = name[0].toUpperCase();
+  document.getElementById('nav-username').textContent  = name;
+  document.getElementById('nav-role-chip').textContent = 'Student';
+  document.getElementById('student-name-sidebar').textContent = name;
+  document.getElementById('student-meta-sidebar').textContent =
+    [p.branch, p.semester, p.year].filter(Boolean).join(' · ');
+  document.getElementById('navbar').style.display = 'flex';
+  document.getElementById('mobile-menu-btn').style.display = '';
+  showPage('page-student');
+  loadStudentExams();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   TEACHER: OVERVIEW
+═══════════════════════════════════════════════════════════════════════ */
+async function loadTeacherOverview() {
+  const data = await apiGet('/api/teacher/exams');
+  const exams = data.exams || [];
+
+  const totalStudents = exams.reduce((a,e) => a + (e.total_submissions||0), 0);
+  const avgScore = exams.length ?
+    (exams.reduce((a,e) => a + (e.avg_score||0), 0) / exams.length).toFixed(1) : 0;
+
+  document.getElementById('teacher-stats').innerHTML = `
+    <div class="stat-card" style="animation-delay:.05s">
+      <div class="stat-icon"><i class="fas fa-file-alt"></i></div>
+      <div class="stat-value">${exams.length}</div>
+      <div class="stat-label">Total Exams Created</div>
+    </div>
+    <div class="stat-card" style="animation-delay:.1s">
+      <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
+      <div class="stat-value">${exams.filter(e=>e.is_active).length}</div>
+      <div class="stat-label">Active Exams</div>
+    </div>
+    <div class="stat-card" style="animation-delay:.15s">
+      <div class="stat-icon"><i class="fas fa-users"></i></div>
+      <div class="stat-value">${totalStudents}</div>
+      <div class="stat-label">Total Submissions</div>
+    </div>
+    <div class="stat-card" style="animation-delay:.2s">
+      <div class="stat-icon"><i class="fas fa-chart-bar"></i></div>
+      <div class="stat-value">${avgScore}%</div>
+      <div class="stat-label">Average Score</div>
+    </div>
+  `;
+
+  const recent = exams.slice(0, 5);
+  if (!recent.length) {
+    document.getElementById('recent-exams-table').innerHTML =
+      `<div class="empty-state"><div class="empty-icon"><i class="fas fa-file-alt"></i></div>
+       <div class="empty-text">No exams yet</div>
+       <div class="empty-sub">Create your first AI exam above</div></div>`;
+    return;
+  }
+
+  document.getElementById('recent-exams-table').innerHTML = `
+    <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>Exam</th><th>Subject</th><th>Submissions</th><th>Avg Score</th><th>Status</th>
+      </tr></thead>
+      <tbody>${recent.map(e => `
+        <tr>
+          <td><strong>${e.title}</strong></td>
+          <td>${e.subject}</td>
+          <td>${e.total_submissions||0}</td>
+          <td>${e.avg_score||0}%</td>
+          <td><span class="chip ${e.is_active?'chip-green':'chip-red'}">${e.is_active?'Active':'Paused'}</span></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   TEACHER: CREATE EXAM
+═══════════════════════════════════════════════════════════════════════ */
+function handleDragOver(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.add('dragover');
+}
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.remove('dragover');
+  const files = e.dataTransfer.files;
+  if (files.length) handleFileSelect({ files });
+}
+function handleFileSelect(input) {
+  const file = input.files[0];
+  if (!file) return;
+  state.selectedFile = file;
+  const el = document.getElementById('file-name-display');
+  el.textContent = '<i class="fas fa-check"></i> ' + file.name + ' (' + (file.size/1024/1024).toFixed(2) + ' MB)';
+  el.style.display = 'block';
+}
+
+async function createExam() {
+  if (!state.selectedFile) return toast('Please upload a file first', 'error');
+  const subject = document.getElementById('exam-subject').value.trim();
+  const title   = document.getElementById('exam-title').value.trim();
+  if (!subject) return toast('Please enter a subject name', 'error');
+
+  const btn = document.getElementById('create-exam-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Generating...';
+
+  const prog = document.getElementById('gen-progress');
+  const bar  = document.getElementById('gen-progress-bar');
+  const txt  = document.getElementById('gen-status-text');
+  prog.style.display = '';
+
+  // Animate progress
+  const steps = [
+    [15, 'Reading your document...'],
+    [35, 'Analysing content structure...'],
+    [55, 'Generating questions...'],
+    [75, 'Generating questions...'],
+    [90, 'Validating MCQs...'],
+  ];
+  let si = 0;
+  const stepTimer = setInterval(() => {
+    if (si < steps.length) {
+      bar.style.width = steps[si][0] + '%';
+      txt.textContent = steps[si][1];
+      si++;
+    }
+  }, 1200);
+
+  const fd = new FormData();
+  fd.append('file',         state.selectedFile);
+  fd.append('subject',      subject);
+  fd.append('title',        title || subject + ' Exam');
+  fd.append('num_questions',document.getElementById('exam-numq').value);
+  fd.append('time_limit',   document.getElementById('exam-time').value);
+  fd.append('difficulty',   document.getElementById('exam-diff').value);
+  fd.append('semester',     document.getElementById('exam-semester').value);
+  fd.append('branch',       document.getElementById('exam-branch').value);
+  fd.append('year',         document.getElementById('exam-year').value);
+
+  try {
+    const res = await apiFormPost('/api/teacher/create-exam', fd);
+    clearInterval(stepTimer);
+    if (res.success) {
+      bar.style.width = '100%';
+      txt.textContent = '<i class="fas fa-check-circle"></i> Exam created successfully!';
+      toast(`${res.exam.num_questions} questions generated!`, 'success');
+      setTimeout(() => {
+        prog.style.display = 'none';
+        bar.style.width = '0%';
+        showTeacherPanel('exams');
+      }, 1500);
+    } else {
+      toast('Error: ' + (res.error || 'Unknown error'), 'error');
+      prog.style.display = 'none';
+    }
+  } catch (err) {
+    toast('Network error. Is Flask running?', 'error');
+    prog.style.display = 'none';
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '🤖 Generate AI Exam Paper';
+  state.selectedFile = null;
+  document.getElementById('file-name-display').style.display = 'none';
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   TEACHER: MY EXAMS
+═══════════════════════════════════════════════════════════════════════ */
+async function loadTeacherExams() {
+  const container = document.getElementById('my-exams-list');
+  container.innerHTML = '<div class="skeleton" style="height:80px;margin-bottom:12px"></div>'.repeat(3);
+
+  const data = await apiGet('/api/teacher/exams');
+  const exams = data.exams || [];
+
+  if (!exams.length) {
+    container.innerHTML = `<div class="empty-state">
+      <div class="empty-icon"><i class="fas fa-file-alt"></i></div>
+      <div class="empty-text">No exams yet</div>
+      <div class="empty-sub">Go to Create Exam to generate your first AI exam</div>
+    </div>`;
+    return;
+  }
+
+  container.innerHTML = exams.map(e => `
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px">
+        <div>
+          <div style="font-size:1.05rem;font-weight:700;margin-bottom:4px">${e.title}</div>
+          <div style="font-size:.83rem;color:var(--text3);margin-bottom:10px">
+            ${e.subject} · ${e.num_questions} Qs · ${e.time_limit} min · ${e.difficulty}
+            ${e.target_semester ? '· Sem: '+e.target_semester : ''}
+            ${e.target_branch   ? '· '+e.target_branch : ''}
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <span class="chip chip-blue"><i class="fas fa-users"></i> ${e.total_submissions} submissions</span>
+            <span class="chip chip-cyan"><i class="fas fa-chart-bar"></i> Avg: ${e.avg_score}%</span>
+            <span class="chip ${e.is_active?'chip-green':'chip-red'}">${e.is_active?'● Active':'● Paused'}</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-secondary btn-sm" onclick="viewExamResults('${e.id}')"><i class="fas fa-chart-bar"></i> Results</button>
+          <button class="btn btn-secondary btn-sm" onclick="toggleExam('${e.id}',${e.is_active})">
+            ${e.is_active ? '⏸ Pause' : '▶ Resume'}
+          </button>
+          <button class="btn btn-danger btn-sm" onclick="deleteExam('${e.id}')">🗑</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+async function toggleExam(id, current) {
+  await apiPost('/api/teacher/exam/' + id + '/toggle', {});
+  toast(current ? 'Exam paused' : 'Exam activated', 'success');
+  loadTeacherExams();
+}
+
+async function deleteExam(id) {
+  showModal('Delete Exam',
+    '<p style="color:var(--text2)">Are you sure you want to delete this exam? This cannot be undone.</p>',
+    [
+      { label:'Cancel', cls:'btn-secondary', action: closeModal },
+      { label:'Delete', cls:'btn-danger',    action: async () => {
+          closeModal();
+          await apiDelete('/api/teacher/exam/' + id);
+          toast('Exam deleted', 'info');
+          loadTeacherExams();
+        }
+      }
+    ]
+  );
+}
+
+async function viewExamResults(examId) {
+  showTeacherPanel('results');
+  const container = document.getElementById('teacher-results-content');
+  container.innerHTML = '<div class="skeleton" style="height:60px;margin-bottom:10px"></div>'.repeat(5);
+
+  const data = await apiGet('/api/teacher/exam/' + examId + '/submissions');
+  const subs = data.submissions || [];
+
+  if (!subs.length) {
+    container.innerHTML = `<div class="empty-state">
+      <div class="empty-icon"><i class="fas fa-inbox"></i></div><div class="empty-text">No submissions yet</div></div>`;
+    return;
+  }
+
+  const avg = (subs.reduce((a,s)=>a+(s.score_percent||0),0)/subs.length).toFixed(1);
+  const best = Math.max(...subs.map(s=>s.score_percent||0));
+  const passed = subs.filter(s=>(s.score_percent||0)>=50).length;
+
+  container.innerHTML = `
+    <div class="stats-grid" style="margin-bottom:20px">
+      <div class="stat-card"><div class="stat-icon"><i class="fas fa-users"></i></div><div class="stat-value">${subs.length}</div><div class="stat-label">Total Submissions</div></div>
+      <div class="stat-card"><div class="stat-icon"><i class="fas fa-chart-bar"></i></div><div class="stat-value">${avg}%</div><div class="stat-label">Average Score</div></div>
+      <div class="stat-card"><div class="stat-icon"><i class="fas fa-trophy\"></i></div><div class="stat-value">${best}%</div><div class="stat-label">Highest Score</div></div>
+      <div class="stat-card"><div class="stat-icon"><i class="fas fa-check-circle"></i></div><div class="stat-value">${passed}</div><div class="stat-label">Passed (≥50%)</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="margin-bottom:16px">Student Submissions</div>
+      <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Student</th><th>Roll No.</th><th>Branch</th><th>Sem</th>
+          <th>Score</th><th>Grade</th><th>Time</th><th>Flags</th>
+        </tr></thead>
+        <tbody>${subs.map(s => {
+          const pf = s.proctoring_flags || {};
+          const flags = (pf.tabSwitches||0) + (pf.fullscreenExits||0);
+          return `<tr>
+            <td><strong>${s.student_name||'-'}</strong><br><small style="color:var(--text3)">${s.student_email||''}</small></td>
+            <td>${s.roll_number||'-'}</td>
+            <td>${s.branch||'-'}</td>
+            <td>${s.semester||'-'}</td>
+            <td>
+              <div>${s.correct}/${s.total} (${s.score_percent}%)</div>
+              <div class="progress-bar-wrap" style="width:80px">
+                <div class="progress-bar" style="width:${s.score_percent}%"></div>
+              </div>
+            </td>
+            <td><span class="chip ${s.score_percent>=50?'chip-green':'chip-red'}">${s.grade}</span></td>
+            <td>${Math.floor(s.time_taken/60)}m ${s.time_taken%60}s</td>
+            <td><span class="chip ${flags>0?'chip-yellow':'chip-green'}">${flags>0?'<i class="fas fa-exclamation-triangle"></i> '+flags:' Clean'}</span></td>
+          </tr>`;
+        }).join('')}
+        </tbody>
+      </table>
+      </div>
+    </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   STUDENT: AVAILABLE EXAMS
+═══════════════════════════════════════════════════════════════════════ */
+async function loadStudentExams() {
+  const p = state.profile || {};
+  const grid = document.getElementById('available-exams-grid');
+  grid.innerHTML = '<div class="skeleton" style="height:180px;border-radius:14px"></div>'.repeat(3);
+
+  const params = new URLSearchParams({ semester: p.semester||'', branch: p.branch||'', year: p.year||'' });
+  const data = await apiGet('/api/student/exams?' + params);
+  const exams = data.exams || [];
+
+  if (!exams.length) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">
+      <div class="empty-icon"><i class="fas fa-inbox"></i></div>
+      <div class="empty-text">No exams available right now</div>
+      <div class="empty-sub">Check back later or update your profile</div>
+    </div>`;
+    return;
+  }
+
+  grid.innerHTML = exams.map(e => `
+    <div class="exam-card">
+      <div class="exam-card-header">
+        <div>
+          <div class="exam-card-title">${e.title}</div>
+          <div class="exam-card-sub">${e.subject}</div>
+        </div>
+        <div class="exam-card-icon"><i class="fas fa-file-alt"></i></div>
+      </div>
+      <div class="exam-meta">
+        <div class="exam-meta-item"><i class="fas fa-clock"></i> ${e.time_limit} min</div>
+        <div class="exam-meta-item"><i class="fas fa-list-ol"></i> ${e.num_questions} Qs</div>
+        <div class="exam-meta-item"><i class="fas fa-adjust"></i> ${e.difficulty}</div>
+      </div>
+      ${e.already_attempted
+        ? `<div class="chip chip-green" style="margin-bottom:12px;display:inline-flex">
+             <i class="fas fa-check"></i> Completed · Score: ${e.my_score}%</div><br>`
+        : ''}
+      <button class="btn ${e.already_attempted?'btn-secondary':'btn-primary'} btn-sm"
+              onclick="${e.already_attempted ? '' : `startExam('${e.id}')`}"
+              ${e.already_attempted ? 'disabled' : ''}>
+        ${e.already_attempted ? '<i class="fas fa-check"></i> Already Attempted' : '<i class="fas fa-play"></i> Start Exam'}
+      </button>
+    </div>`).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   STUDENT: TAKE EXAM
+═══════════════════════════════════════════════════════════════════════ */
+async function startExam(examId) {
+  // Request fullscreen
+  try { document.documentElement.requestFullscreen(); } catch(e) {}
+
+  const data = await apiGet('/api/student/exam/' + examId);
+  if (data.error) return toast(data.error, 'error');
+
+  const exam = data.exam;
+  state.currentExam = exam;
+  state.currentQ    = 0;
+  state.answers     = {};
+  state.proctorFlags = { tabSwitches: 0, fullscreenExits: 0 };
+  state.timeLeft     = exam.time_limit * 60;
+
+  document.getElementById('take-exam-title').textContent = exam.title;
+  document.getElementById('take-exam-meta').textContent =
+    exam.subject + ' · ' + exam.num_questions + ' Questions · ' + exam.time_limit + ' min';
+
+  showPage('page-exam');
+  renderProgressDots();
+  renderQuestion();
+  startTimer();
+  setupProctoring();
+}
+
+function renderProgressDots() {
+  const qs = state.currentExam.questions;
+  document.getElementById('q-progress-dots').innerHTML = qs.map((q,i) => `
+    <div class="q-dot ${i===state.currentQ?'current':''} ${state.answers[q.id]?'answered':''}"
+         onclick="jumpQuestion(${i})">${i+1}</div>`).join('');
+}
+
+function renderQuestion() {
+  const qs  = state.currentExam.questions;
+  const q   = qs[state.currentQ];
+  const ans = state.answers[q.id];
+  const total = qs.length;
+
+  document.getElementById('q-counter').textContent = `Question ${state.currentQ+1} of ${total}`;
+  document.getElementById('btn-prev').disabled = state.currentQ === 0;
+  document.getElementById('btn-next').style.display   = state.currentQ < total-1 ? '' : 'none';
+  document.getElementById('btn-submit-exam').style.display = state.currentQ === total-1 ? '' : 'none';
+
+  document.getElementById('exam-questions-container').innerHTML = `
+    <div class="question-card">
+      <div class="q-number">Question ${state.currentQ+1} of ${total}</div>
+      <div class="q-text">${q.question}</div>
+      <div class="options-list">
+        ${Object.entries(q.options).map(([key,val]) => `
+          <div class="option-item ${ans===key?'selected':''}" onclick="selectOption('${q.id}','${key}')">
+            <div class="option-key">${key}</div>
+            <div class="option-text">${val}</div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+
+  renderProgressDots();
+}
+
+function selectOption(qId, opt) {
+  state.answers[qId] = opt;
+  renderQuestion();
+}
+
+function navQuestion(dir) {
+  state.currentQ = Math.max(0, Math.min(state.currentExam.questions.length-1, state.currentQ+dir));
+  renderQuestion();
+}
+
+function jumpQuestion(idx) {
+  state.currentQ = idx;
+  renderQuestion();
+}
+
+function startTimer() {
+  clearInterval(state.timerInterval);
+  state.timerInterval = setInterval(() => {
+    state.timeLeft--;
+    const m = Math.floor(state.timeLeft/60);
+    const s = state.timeLeft%60;
+    const timerEl = document.getElementById('exam-timer');
+    timerEl.textContent = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+
+    if (state.timeLeft <= 60) timerEl.className = 'exam-timer danger';
+    else if (state.timeLeft <= 180) timerEl.className = 'exam-timer warning';
+
+    if (state.timeLeft <= 0) {
+      clearInterval(state.timerInterval);
+      toast('⏰ Time is up! Submitting...', 'info');
+      submitExam();
+    }
+  }, 1000);
+}
+
+function setupProctoring() {
+  // Tab switch detection
+  document.addEventListener('visibilitychange', onTabSwitch);
+  // Fullscreen exit
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+}
+
+function onTabSwitch() {
+  if (document.hidden && document.getElementById('page-exam').classList.contains('active')) {
+    state.proctorFlags.tabSwitches++;
+    showProctoringWarning(`<i class="fas fa-exclamation-triangle"></i> Tab switch detected! (${state.proctorFlags.tabSwitches} time${state.proctorFlags.tabSwitches>1?'s':''}). This is recorded.`);
+  }
+}
+
+function onFullscreenChange() {
+  if (!document.fullscreenElement && document.getElementById('page-exam').classList.contains('active')) {
+    state.proctorFlags.fullscreenExits++;
+    showProctoringWarning('<i class="fas fa-exclamation-triangle"></i> Fullscreen exited! Please stay in fullscreen during the exam.');
+    try { document.documentElement.requestFullscreen(); } catch(e) {}
+  }
+}
+
+function showProctoringWarning(msg) {
+  const w = document.getElementById('proctor-warning');
+  w.style.display = '';
+  w.innerHTML = `<div class="proctor-banner"><i class="fas fa-exclamation-triangle"></i> ${msg}</div>`;
+  setTimeout(() => { w.style.display = 'none'; }, 5000);
+}
+
+function confirmSubmit() {
+  const unanswered = state.currentExam.questions.filter(q => !state.answers[q.id]).length;
+  const msg = unanswered > 0
+    ? `<p style="color:var(--text2)">You have <strong style="color:var(--warning)">${unanswered} unanswered question${unanswered>1?'s':''}</strong>. Submit anyway?</p>`
+    : '<p style="color:var(--text2)">All questions answered. Ready to submit?</p>';
+
+  showModal('Submit Exam', msg, [
+    { label:'Continue Exam', cls:'btn-secondary', action: closeModal },
+    { label:'Submit Now',    cls:'btn-primary',   action: () => { closeModal(); submitExam(); } }
+  ]);
+}
+
+async function submitExam() {
+  clearInterval(state.timerInterval);
+  document.removeEventListener('visibilitychange', onTabSwitch);
+  document.removeEventListener('fullscreenchange', onFullscreenChange);
+  try { document.exitFullscreen(); } catch(e) {}
+
+  const timeTaken = (state.currentExam.time_limit * 60) - state.timeLeft;
+  const p = state.profile || {};
+
+  const res = await apiPost('/api/student/submit', {
+    exam_id:      state.currentExam.id,
+    answers:      state.answers,
+    student_info: { name: p.name||'', roll_number: p.roll_number||'', semester: p.semester||'', branch: p.branch||'', year: p.year||'' },
+    time_taken:   timeTaken,
+    proctoring_flags: state.proctorFlags
+  });
+
+  if (res.success) {
+    showResults(res.result);
+  } else {
+    toast(res.error || 'Submission failed', 'error');
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   RESULTS
+═══════════════════════════════════════════════════════════════════════ */
+function showResults(result) {
+  showPage('page-results');
+
+  const gradeColors = { 'A+':'var(--accent2)', A:'var(--success)', B:'#60a5fa',
+                        C:'var(--warning)', D:'var(--text2)', F:'var(--danger)' };
+  const gc = gradeColors[result.grade] || 'var(--accent)';
+
+  let html = `
+    <div class="result-hero">
+      <div class="result-grade" style="background:linear-gradient(135deg,${gc},var(--accent));-webkit-background-clip:text">
+        ${result.grade}
+      </div>
+      <div class="result-score">${result.score_percent}%</div>
+      <div class="result-sub">${result.exam_title} · ${result.subject}</div>
+      <div class="result-stats">
+        <div class="result-stat">
+          <div class="result-stat-val" style="color:var(--success)">${result.correct}</div>
+          <div class="result-stat-lbl">Correct</div>
+        </div>
+        <div class="result-stat">
+          <div class="result-stat-val" style="color:var(--danger)">${result.total-result.correct}</div>
+          <div class="result-stat-lbl">Incorrect</div>
+        </div>
+        <div class="result-stat">
+          <div class="result-stat-val">${Math.floor(result.time_taken/60)}m ${result.time_taken%60}s</div>
+          <div class="result-stat-lbl">Time Taken</div>
+        </div>
+      </div>
+      ${(result.proctoring_flags?.tabSwitches||0) + (result.proctoring_flags?.fullscreenExits||0) > 0
+        ? `<div class="chip chip-yellow" style="margin-top:12px;display:inline-flex">
+            <i class="fas fa-exclamation-triangle"></i> ${result.proctoring_flags.tabSwitches} tab switches, ${result.proctoring_flags.fullscreenExits} fullscreen exits recorded</div>`
+        : `<div class="chip chip-green" style="margin-top:12px;display:inline-flex"><i class="fas fa-check"></i> Clean exam session</div>`}
+    </div>
+
+    <h3 style="margin-bottom:16px;font-size:1.1rem"><i class="fas fa-list-check"></i> Question Review</h3>`;
+
+  result.results.forEach((r, i) => {
+    html += `
+      <div class="review-item ${r.is_correct?'correct-ans':'wrong-ans'}">
+        <div class="q-number">Question ${i+1} ${r.is_correct ? '<i class="fas fa-check" style="color:var(--success)"></i>' : '<i class="fas fa-times" style="color:var(--danger)"></i>'}</div>
+        <div class="review-q">${r.question}</div>
+        <div class="review-options">
+          ${Object.entries(r.options||{}).map(([k,v]) => `
+            <div class="review-opt ${k===r.correct_answer?'correct':''}${k===r.student_answer&&!r.is_correct?' student-wrong':''}">
+              ${k}: ${v}
+            </div>`).join('')}
+        </div>
+        ${r.explanation ? `<div class="review-explanation\"><i class="fas fa-lightbulb"></i> ${r.explanation}</div>` : ''}
+      </div>`;
+  });
+
+  document.getElementById('result-content').innerHTML = html;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   STUDENT: MY RESULTS
+═══════════════════════════════════════════════════════════════════════ */
+async function loadStudentResults() {
+  const container = document.getElementById('student-results-list');
+  container.innerHTML = '<div class="skeleton" style="height:80px;margin-bottom:12px"></div>'.repeat(4);
+
+  const data = await apiGet('/api/student/results');
+  const results = data.results || [];
+
+  if (!results.length) {
+    container.innerHTML = `<div class="empty-state">
+      <div class="empty-icon"><i class="fas fa-trophy"></i></div>
+      <div class="empty-text">No results yet</div>
+      <div class="empty-sub">Complete an exam to see your results here</div>
+    </div>`;
+    return;
+  }
+
+  container.innerHTML = results.map(r => `
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+        <div>
+          <div style="font-weight:700;margin-bottom:4px">${r.exam_title}</div>
+          <div style="font-size:.82rem;color:var(--text3)">${r.subject} · ${new Date(r.submitted_at).toLocaleDateString()}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <div style="text-align:center">
+            <div style="font-size:1.5rem;font-weight:800;color:var(--accent)">${r.grade}</div>
+            <div style="font-size:.75rem;color:var(--text3)">Grade</div>
+          </div>
+          <div>
+            <div style="font-size:1.1rem;font-weight:700">${r.score_percent}%</div>
+            <div style="font-size:.75rem;color:var(--text3)">${r.correct}/${r.total} correct</div>
+            <div class="progress-bar-wrap" style="width:100px;margin-top:4px">
+              <div class="progress-bar" style="width:${r.score_percent}%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   STUDENT: PROFILE
+═══════════════════════════════════════════════════════════════════════ */
+async function loadStudentProfile() {
+  const p = state.profile || {};
+  document.getElementById('profile-name').value     = p.name || '';
+  document.getElementById('profile-roll').value     = p.roll_number || '';
+  document.getElementById('profile-semester').value = p.semester || '';
+  document.getElementById('profile-branch').value   = p.branch || '';
+  document.getElementById('profile-year').value     = p.year || '';
+}
+
+async function saveStudentProfile() {
+  const profileData = {
+    name:        document.getElementById('profile-name').value.trim(),
+    roll_number: document.getElementById('profile-roll').value.trim(),
+    semester:    document.getElementById('profile-semester').value,
+    branch:      document.getElementById('profile-branch').value,
+    year:        document.getElementById('profile-year').value,
+    role: 'student'
+  };
+  const res = await apiPost('/api/user/profile', profileData);
+  if (res.success) {
+    state.profile = { ...state.profile, ...profileData };
+    toast('Profile saved!', 'success');
+    enterStudent();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   MODAL
+═══════════════════════════════════════════════════════════════════════ */
+function showModal(title, body, actions) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = body;
+  document.getElementById('modal-actions').innerHTML =
+    actions.map((a,i) =>
+      `<button class="btn ${a.cls}" onclick="window.__modalAction${i}()">${a.label}</button>`
+    ).join('');
+  actions.forEach((a,i) => { window['__modalAction'+i] = a.action; });
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+function closeModal() {
+  document.getElementById('modal-overlay').classList.add('hidden');
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════════════════════════════════ */
+function toast(msg, type='info') {
+  const icons = { success:'<i class="fas fa-check-circle"></i>', error:'<i class="fas fa-exclamation-circle"></i>', info:'<i class="fas fa-info-circle"></i>' };
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<span>${icons[type]||''}</span><span>${msg}</span>`;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => { el.style.opacity='0'; setTimeout(()=>el.remove(),300); }, 3500);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   UTILS
+═══════════════════════════════════════════════════════════════════════ */
+function setBtnLoading(id, loading) {
+  const btn = document.getElementById(id);
+  if (loading) {
+    btn._orig = btn.innerHTML;
+    btn.innerHTML = '<div class="spinner"></div> Please wait...';
+    btn.disabled = true;
+  } else {
+    btn.innerHTML = btn._orig || 'Submit';
+    btn.disabled = false;
+  }
+}
+
+// Close modal on overlay click
+document.getElementById('modal-overlay').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+// Handle mobile sidebar
+window.addEventListener('resize', () => {
+  const mb = document.getElementById('mobile-menu-btn');
+  if (mb) mb.style.display = window.innerWidth <= 768 ? '' : 'none';
+});
+window.dispatchEvent(new Event('resize'));
+</script>
+</body>
+</html>
