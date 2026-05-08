@@ -8,13 +8,21 @@ import firebase_admin
 from firebase_admin import credentials, firestore, auth
 import PyPDF2, docx
 
-load_dotenv()
-app = Flask(__name__, static_folder='static', template_folder='templates')
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+load_dotenv(os.path.join(BASE_DIR, '.env'))
+app = Flask(
+    __name__,
+    static_folder=os.path.join(BASE_DIR, 'static'),
+    template_folder=os.path.join(BASE_DIR, 'templates')
+)
 CORS(app)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
 # Firebase
 CRED_PATH = os.environ.get('FIREBASE_CRED', 'firebase-credentials.json')
+if not os.path.isabs(CRED_PATH):
+    CRED_PATH = os.path.join(BASE_DIR, CRED_PATH)
 try:
     if os.path.exists(CRED_PATH):
         cred = credentials.Certificate(CRED_PATH)
@@ -121,7 +129,7 @@ Generate exactly {n} MCQs. Return ONLY valid JSON (no markdown):
 
 # Routes
 @app.route('/')
-def index(): return send_from_directory('templates', 'index.html')
+def index(): return send_from_directory(app.template_folder, 'index.html')
 
 @app.route('/api/teacher/create-exam', methods=['POST'])
 def create_exam():
